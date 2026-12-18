@@ -32,7 +32,8 @@ interface Props {
 export default function MissionCard({ mission }: Props) {
   const [milestones, setMilestones] = useState<Milestone[]>(mission.milestones);
   const [enemyProgress, setEnemyProgress] = useState<number | null>(null);
-  const [userProgress, setUserProgress] = useState<number | null>(null);
+  const [missionProgress, setMissionProgress] = useState<number | null>(null);
+  const [currentMilestoneProgress, setCurrentMilestoneProgress] = useState<number | null>(null);
 
   const currentMilestone = findCurrentMilestone(milestones);
 
@@ -46,20 +47,22 @@ export default function MissionCard({ mission }: Props) {
     try {
       const ep = await getMissionProgress(mission.id);
       setEnemyProgress(ep.enemyProgress);
+      setMissionProgress(ep.missionProgress);
     } catch {
       setEnemyProgress(0);
+      setMissionProgress(0);
     }
 
     // User milestone progress
     if (currentMilestone) {
       try {
         const mp = await getMilestoneProgress(currentMilestone.id);
-        setUserProgress(mp.progressPercent);
+        setCurrentMilestoneProgress(mp.progressPercent);
       } catch {
-        setUserProgress(0);
+        setCurrentMilestoneProgress(0);
       }
     } else {
-      setUserProgress(0);
+      setCurrentMilestoneProgress(0);
     }
   }, [mission.id, currentMilestone?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -117,9 +120,9 @@ export default function MissionCard({ mission }: Props) {
       <div className="grid grid-cols-1 gap-5 border-b border-forge-void-700/70 bg-forge-void-950/60 px-6 py-5 sm:grid-cols-2">
         <ProgressBar
           label="Your Progress"
-          percent={userProgress ?? 0}
+          percent={missionProgress ?? 0}
           variant="user"
-          loading={userProgress === null}
+          loading={missionProgress === null}
         />
         <ProgressBar
           label="Enemy Threat"
@@ -142,7 +145,7 @@ export default function MissionCard({ mission }: Props) {
         <div className="bg-forge-void-900/60 px-6 py-6">
           <CurrentMilestone
             milestone={currentMilestone}
-            userProgressPercent={userProgress}
+            userProgressPercent={currentMilestoneProgress}
             onProgressRefresh={(evaluated) => {
               refreshMissionState(evaluated);
               void refreshProgress();

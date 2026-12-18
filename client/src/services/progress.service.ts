@@ -33,6 +33,7 @@ export async function getMilestoneProgress(milestoneId: string): Promise<Milesto
 interface MissionProgressData {
   missionId: string;
   enemyProgress: number;
+  missionProgress: number;
   currentTime: string;
   milestones: {
     order: number;

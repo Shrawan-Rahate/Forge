@@ -84,6 +84,14 @@ export const getMissionProgress = async (userId: string, missionId: string) => {
         orderBy: {
           order: 'asc',
         },
+        include: {
+          tasks: {
+            select: {
+              points: true,
+              isCompleted: true,
+            },
+          },
+        },
       },
     },
   });
@@ -106,6 +114,7 @@ export const getMissionProgress = async (userId: string, missionId: string) => {
   }
   const clampedProgress = Math.max(0, Math.min(100, rawEnemyProgress));
   const enemyProgress = Number(clampedProgress.toFixed(2));
+  const missionProgress = calculateMissionProgress(mission.milestones);
 
   // 3. Calculate equal 1/6 mission milestone boundaries
   const milestoneBoundaries = mission.milestones.map((milestone) => {
@@ -124,9 +133,35 @@ export const getMissionProgress = async (userId: string, missionId: string) => {
   return {
     missionId: mission.id,
     enemyProgress,
+    missionProgress,
     currentTime,
     milestones: milestoneBoundaries,
   };
+};
+
+export const calculateMissionProgress = (
+  milestones: Array<{
+    state: MilestoneState;
+    tasks: Array<{ points: number; isCompleted: boolean }>;
+  }>,
+) => {
+  const totalContribution = milestones.reduce((sum, milestone) => {
+    if (milestone.state === MilestoneState.LOCKED) return sum;
+    if (milestone.state === MilestoneState.COMPLETED || milestone.state === MilestoneState.RECLAIMED) {
+      return sum + 100;
+    }
+
+    let totalPoints = 0;
+    let completedPoints = 0;
+    for (const task of milestone.tasks) {
+      totalPoints += task.points;
+      if (task.isCompleted) completedPoints += task.points;
+    }
+    const progress = totalPoints > 0 ? (completedPoints / totalPoints) * 100 : 0;
+    return sum + progress;
+  }, 0);
+
+  return Number((totalContribution / 6).toFixed(2));
 };
 
 /**
