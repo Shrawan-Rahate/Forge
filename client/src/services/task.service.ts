@@ -1,5 +1,5 @@
 import { apiFetch } from './api';
-import type { ApiSuccess, Task } from '../types/api';
+import type { ApiSuccess, MissionState, Task } from '../types/api';
 
 export interface CreateTaskInput {
   title: string;
@@ -22,12 +22,12 @@ export async function getTasks(milestoneId: string): Promise<Task[]> {
   return res.data.tasks;
 }
 
-export async function completeTask(taskId: string): Promise<Task> {
-  const res = await apiFetch<ApiSuccess<{ task: Task }>>(
+export async function completeTask(taskId: string): Promise<{ task: Task; missionState: MissionState }> {
+  const res = await apiFetch<ApiSuccess<{ task: Task; missionState: MissionState }>>(
     `/tasks/${taskId}/complete`,
     { method: 'PATCH' }
   );
-  return res.data.task;
+  return res.data as { task: Task; missionState: MissionState };
 }
 
 export async function uncompleteTask(taskId: string): Promise<Task> {

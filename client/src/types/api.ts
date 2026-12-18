@@ -35,6 +35,20 @@ export interface Mission {
   createdAt: string;
 }
 
+export interface EvaluatedMilestone extends Milestone {
+  userProgress: number;
+  boundaryTime: string;
+  enemyHasReachedBoundary: boolean;
+}
+
+export interface MissionState {
+  missionId: string;
+  status: MissionStatus;
+  enemyProgress: number;
+  currentTime: string;
+  milestones: EvaluatedMilestone[];
+}
+
 export interface User {
   id: string;
   name: string;

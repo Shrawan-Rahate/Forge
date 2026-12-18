@@ -1,5 +1,6 @@
 import prisma from '../config/prisma.js';
 import { CreateTaskInput, UpdateTaskInput } from '../types/task.types.js';
+import { evaluateMissionState } from './mission.service.js';
 
 export class MilestoneNotFoundError extends Error {
   constructor(message: string = 'Milestone not found.') {
@@ -148,39 +149,42 @@ export const deleteTask = async (userId: string, taskId: string) => {
  * Marks a task complete (or optionally incomplete) idempotently
  */
 export const completeTask = async (userId: string, taskId: string, isCompleted: boolean = true) => {
-  // 1. Verify task ownership
-  const existingTask = await prisma.task.findFirst({
-    where: {
-      id: taskId,
-      milestone: {
-        mission: {
-          userId,
+  return prisma.$transaction(async (tx) => {
+    // 1. Verify task ownership
+    const existingTask = await tx.task.findFirst({
+      where: {
+        id: taskId,
+        milestone: {
+          mission: {
+            userId,
+          },
         },
       },
-    },
+      include: { milestone: { select: { missionId: true } } },
+    });
+
+    if (!existingTask) {
+      throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
+    }
+
+    // 2. Idempotent check: If task is already in the requested completion state, return without altering completedAt
+    const updatedTask = existingTask.isCompleted === isCompleted
+      ? existingTask
+      : await tx.task.update({
+          where: { id: taskId },
+          data: {
+            isCompleted,
+            completedAt: isCompleted ? new Date() : null,
+          },
+        });
+
+    // Evaluate and persist milestone transitions in the same transaction as completion.
+    const missionState = isCompleted
+      ? await evaluateMissionState(userId, existingTask.milestone.missionId, tx)
+      : null;
+
+    return { task: updatedTask, missionState };
   });
-
-  if (!existingTask) {
-    throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
-  }
-
-  // 2. Idempotent check: If task is already in the requested completion state, return without altering completedAt
-  if (existingTask.isCompleted === isCompleted) {
-    return existingTask;
-  }
-
-  // 3. Update completion status and timestamp
-  const updatedTask = await prisma.task.update({
-    where: {
-      id: taskId,
-    },
-    data: {
-      isCompleted,
-      completedAt: isCompleted ? new Date() : null,
-    },
-  });
-
-  return updatedTask;
 };
 
 /**

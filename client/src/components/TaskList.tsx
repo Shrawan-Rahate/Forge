@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Task } from '../types/api';
+import type { EvaluatedMilestone, Task } from '../types/api';
 import { getTasks, completeTask, uncompleteTask, createTask } from '../services/task.service';
 
 interface Props {
   milestoneId: string;
   /** Called after any completion toggle so parent can refresh progress */
-  onProgressRefresh: () => void;
+  onProgressRefresh: (milestones?: EvaluatedMilestone[]) => void;
 }
 
 export default function TaskList({ milestoneId, onProgressRefresh }: Props) {
@@ -47,9 +47,10 @@ export default function TaskList({ milestoneId, onProgressRefresh }: Props) {
 
     setToggling((prev) => new Set(prev).add(task.id));
     try {
+      const completion = task.isCompleted ? null : await completeTask(task.id);
       const updated = task.isCompleted
         ? await uncompleteTask(task.id)
-        : await completeTask(task.id);
+        : completion!.task;
 
       // Update local task state optimistically confirmed by server response
       setTasks((prev) =>
@@ -57,7 +58,7 @@ export default function TaskList({ milestoneId, onProgressRefresh }: Props) {
       );
 
       // Notify parent to refresh milestone progress
-      onProgressRefresh();
+      onProgressRefresh(completion?.missionState.milestones);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to update task');
     } finally {

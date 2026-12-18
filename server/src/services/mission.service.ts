@@ -1,4 +1,5 @@
 import { MissionStatus, MilestoneState } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import prisma from '../config/prisma.js';
 import { CreateMissionInput } from '../validations/mission.validation.js';
 
@@ -132,9 +133,13 @@ export const getMissionProgress = async (userId: string, missionId: string) => {
  * Evaluates state transitions (COMPLETED, LOST, LOCKED, ACTIVE) for a mission's milestones idempotently
  * and returns the current mission state overview.
  */
-export const evaluateAndGetMissionState = async (userId: string, missionId: string) => {
+export const evaluateMissionState = async (
+  userId: string,
+  missionId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
+) => {
   // 1. Fetch mission with milestones and task data
-  const mission = await prisma.mission.findFirst({
+  const mission = await db.mission.findFirst({
     where: {
       id: missionId,
       userId,
@@ -208,7 +213,7 @@ export const evaluateAndGetMissionState = async (userId: string, missionId: stri
         currentState = MilestoneState.COMPLETED;
         currentCompletedAt = now;
 
-        await prisma.milestone.update({
+        await db.milestone.update({
           where: { id: milestone.id },
           data: {
             state: MilestoneState.COMPLETED,
@@ -221,7 +226,7 @@ export const evaluateAndGetMissionState = async (userId: string, missionId: stri
           const nextMilestone = mission.milestones[i + 1];
           if (nextMilestone.state === MilestoneState.LOCKED) {
             nextMilestone.state = MilestoneState.ACTIVE;
-            await prisma.milestone.update({
+            await db.milestone.update({
               where: { id: nextMilestone.id },
               data: { state: MilestoneState.ACTIVE },
             });
@@ -231,7 +236,7 @@ export const evaluateAndGetMissionState = async (userId: string, missionId: stri
         // Milestone LOST (time boundary reached and user task progress < 100%)
         currentState = MilestoneState.LOST;
 
-        await prisma.milestone.update({
+        await db.milestone.update({
           where: { id: milestone.id },
           data: {
             state: MilestoneState.LOST,
@@ -245,6 +250,7 @@ export const evaluateAndGetMissionState = async (userId: string, missionId: stri
       id: milestone.id,
       order: milestone.order,
       title: milestone.title,
+      description: milestone.description,
       state: currentState,
       completedAt: currentCompletedAt,
       userProgress,
@@ -261,6 +267,9 @@ export const evaluateAndGetMissionState = async (userId: string, missionId: stri
     milestones: milestoneResults,
   };
 };
+
+export const evaluateAndGetMissionState = async (userId: string, missionId: string) =>
+  prisma.$transaction((tx) => evaluateMissionState(userId, missionId, tx));
 
 /**
  * Retrieves all missions owned by the authenticated user, ordered by createdAt descending,

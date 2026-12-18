@@ -207,12 +207,13 @@ export const completeTask = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const task = await taskService.completeTask(userId, taskId, true);
+    const { task, missionState } = await taskService.completeTask(userId, taskId, true);
 
     res.status(200).json({
       status: 'success',
       data: {
         task,
+        missionState,
       },
     });
   } catch (error: unknown) {
@@ -249,7 +250,7 @@ export const uncompleteTask = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    const task = await taskService.completeTask(userId, taskId, false);
+    const { task } = await taskService.completeTask(userId, taskId, false);
 
     res.status(200).json({
       status: 'success',

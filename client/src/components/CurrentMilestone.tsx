@@ -1,4 +1,4 @@
-import type { Milestone, MilestoneState } from '../types/api';
+import type { EvaluatedMilestone, Milestone, MilestoneState } from '../types/api';
 import TaskList from './TaskList';
 
 const STATE_CONFIG: Record<
@@ -47,7 +47,7 @@ interface Props {
   milestone: Milestone;
   userProgressPercent: number | null; // null = loading
   /** Called by TaskList after a completion toggle so MissionCard refreshes progress bars */
-  onProgressRefresh: () => void;
+  onProgressRefresh: (milestones?: EvaluatedMilestone[]) => void;
 }
 
 export default function CurrentMilestone({ milestone, userProgressPercent, onProgressRefresh }: Props) {

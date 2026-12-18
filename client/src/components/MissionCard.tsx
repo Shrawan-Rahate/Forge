@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Mission, Milestone, MilestoneState } from '../types/api';
+import type { EvaluatedMilestone, Mission, Milestone, MilestoneState } from '../types/api';
 import { getMilestoneProgress, getMissionProgress } from '../services/progress.service';
 import ArtifactTrack from './ArtifactTrack';
 import ProgressBar from './ProgressBar';
@@ -30,10 +30,15 @@ interface Props {
 }
 
 export default function MissionCard({ mission }: Props) {
+  const [milestones, setMilestones] = useState<Milestone[]>(mission.milestones);
   const [enemyProgress, setEnemyProgress] = useState<number | null>(null);
   const [userProgress, setUserProgress] = useState<number | null>(null);
 
-  const currentMilestone = findCurrentMilestone(mission.milestones);
+  const currentMilestone = findCurrentMilestone(milestones);
+
+  const refreshMissionState = useCallback((evaluated?: EvaluatedMilestone[]) => {
+    if (evaluated) setMilestones(evaluated);
+  }, []);
 
   // Fetch both progress values — also callable as a refresh callback
   const refreshProgress = useCallback(async () => {
@@ -129,7 +134,7 @@ export default function MissionCard({ mission }: Props) {
         <p className="mb-4 text-xs font-bold uppercase tracking-widest text-forge-void-400">
           Mission Path · 6 Artifacts
         </p>
-        <ArtifactTrack milestones={mission.milestones} />
+        <ArtifactTrack milestones={milestones} />
       </div>
 
       {/* ── CURRENT MILESTONE ───────────────────────────── */}
@@ -138,7 +143,10 @@ export default function MissionCard({ mission }: Props) {
           <CurrentMilestone
             milestone={currentMilestone}
             userProgressPercent={userProgress}
-            onProgressRefresh={refreshProgress}
+            onProgressRefresh={(evaluated) => {
+              refreshMissionState(evaluated);
+              void refreshProgress();
+            }}
           />
         </div>
       )}
