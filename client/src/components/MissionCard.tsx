@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { EvaluatedMilestone, Mission, Milestone, MilestoneState } from '../types/api';
 import { getMilestoneProgress, getMissionProgress } from '../services/progress.service';
+import { getProgressForMilestone, type MilestoneProgressState } from '../services/milestoneProgressState';
 import ArtifactTrack from './ArtifactTrack';
 import ProgressBar from './ProgressBar';
 import CurrentMilestone from './CurrentMilestone';
@@ -33,7 +34,8 @@ export default function MissionCard({ mission }: Props) {
   const [milestones, setMilestones] = useState<Milestone[]>(mission.milestones);
   const [enemyProgress, setEnemyProgress] = useState<number | null>(null);
   const [missionProgress, setMissionProgress] = useState<number | null>(null);
-  const [currentMilestoneProgress, setCurrentMilestoneProgress] = useState<number | null>(null);
+  const [currentMilestoneProgress, setCurrentMilestoneProgress] = useState<MilestoneProgressState | null>(null);
+  const [milestoneProgressRefresh, setMilestoneProgressRefresh] = useState(0);
 
   const currentMilestone = findCurrentMilestone(milestones);
 
@@ -41,7 +43,7 @@ export default function MissionCard({ mission }: Props) {
     if (evaluated) setMilestones(evaluated);
   }, []);
 
-  // Fetch both progress values — also callable as a refresh callback
+  // Fetch mission-level progress — also callable as a refresh callback
   const refreshProgress = useCallback(async () => {
     // Enemy (time) progress
     try {
@@ -53,22 +55,37 @@ export default function MissionCard({ mission }: Props) {
       setMissionProgress(0);
     }
 
-    // User milestone progress
-    if (currentMilestone) {
-      try {
-        const mp = await getMilestoneProgress(currentMilestone.id);
-        setCurrentMilestoneProgress(mp.progressPercent);
-      } catch {
-        setCurrentMilestoneProgress(0);
-      }
-    } else {
-      setCurrentMilestoneProgress(0);
-    }
-  }, [mission.id, currentMilestone?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mission.id]);
 
   useEffect(() => {
     refreshProgress();
   }, [refreshProgress]);
+
+  useEffect(() => {
+    const milestoneId = currentMilestone?.id;
+    if (!milestoneId) {
+      setCurrentMilestoneProgress(null);
+      return;
+    }
+
+    let cancelled = false;
+    getMilestoneProgress(milestoneId)
+      .then((progress) => {
+        if (!cancelled) {
+          setCurrentMilestoneProgress({ milestoneId, progressPercent: progress.progressPercent });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentMilestoneProgress({ milestoneId, progressPercent: 0 });
+      });
+
+    return () => { cancelled = true; };
+  }, [currentMilestone?.id, milestoneProgressRefresh]);
+
+  const currentMilestoneProgressPercent = getProgressForMilestone(
+    currentMilestone?.id,
+    currentMilestoneProgress,
+  );
 
   const startDate = new Date(mission.startDate).toLocaleDateString('en-IN', {
     day: 'numeric', month: 'short', year: 'numeric',
@@ -145,9 +162,10 @@ export default function MissionCard({ mission }: Props) {
         <div className="bg-forge-void-900/60 px-6 py-6">
           <CurrentMilestone
             milestone={currentMilestone}
-            userProgressPercent={currentMilestoneProgress}
+            userProgressPercent={currentMilestoneProgressPercent}
             onProgressRefresh={(evaluated) => {
               refreshMissionState(evaluated);
+              setMilestoneProgressRefresh((version) => version + 1);
               void refreshProgress();
             }}
           />
