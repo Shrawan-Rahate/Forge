@@ -1,5 +1,6 @@
 import type { EvaluatedMilestone, Milestone, MilestoneState } from '../types/api';
 import TaskList from './TaskList';
+import ReclaimPanel from './ReclaimPanel';
 
 const STATE_CONFIG: Record<
   MilestoneState,
@@ -45,12 +46,15 @@ const STATE_CONFIG: Record<
 
 interface Props {
   milestone: Milestone;
+  missionId: string;
   userProgressPercent: number | null; // null = loading
   /** Called by TaskList after a completion toggle so MissionCard refreshes progress bars */
   onProgressRefresh: (milestones?: EvaluatedMilestone[]) => void;
+  onReclaimStart: () => void;
+  onReclaimSuccess: (milestones: EvaluatedMilestone[]) => void;
 }
 
-export default function CurrentMilestone({ milestone, userProgressPercent, onProgressRefresh }: Props) {
+export default function CurrentMilestone({ milestone, missionId, userProgressPercent, onProgressRefresh, onReclaimStart, onReclaimSuccess }: Props) {
   const cfg = STATE_CONFIG[milestone.state];
   const loading = userProgressPercent === null;
   const clampedProgress = Math.min(100, Math.max(0, userProgressPercent ?? 0));
@@ -79,8 +83,8 @@ export default function CurrentMilestone({ milestone, userProgressPercent, onPro
         </span>
       </div>
 
-      {/* Milestone Molten Progress Bar */}
-      <div className="mt-4 pt-4 border-t border-forge-void-700/60">
+      {/* Normal task progress is hidden during reclaim to keep recovery points separate. */}
+      {milestone.state !== 'RECLAIMING' && <div className="mt-4 pt-4 border-t border-forge-void-700/60">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-forge-void-400">
             Milestone Progress
@@ -100,16 +104,19 @@ export default function CurrentMilestone({ milestone, userProgressPercent, onPro
             <div className="h-full w-1/3 rounded-full bg-forge-void-700/60 animate-pulse" />
           )}
         </div>
-      </div>
+      </div>}
 
       {/* Task List — Active or Reclaiming */}
-      {(milestone.state === 'ACTIVE' || milestone.state === 'RECLAIMING') && (
+      {milestone.state === 'ACTIVE' && (
         <div className="mt-5 pt-5 border-t border-forge-void-700/60">
           <TaskList
             milestoneId={milestone.id}
             onProgressRefresh={onProgressRefresh}
           />
         </div>
+      )}
+      {(milestone.state === 'LOST' || milestone.state === 'RECLAIMING') && (
+        <ReclaimPanel milestoneId={milestone.id} missionId={missionId} state={milestone.state} onStarted={onReclaimStart} onSuccess={onReclaimSuccess} />
       )}
     </section>
   );

@@ -24,6 +24,21 @@ export interface Task {
   updatedAt: string;
 }
 
+export interface RecoveryTask extends Omit<Task, 'milestoneId'> {}
+
+export interface ReclaimStatus {
+  milestoneId: string;
+  milestoneState: MilestoneState;
+  attemptNumber: number;
+  status: 'IN_PROGRESS' | 'SUCCESS' | 'FAILED';
+  startedAt: string;
+  resolvedAt: string | null;
+  target: number;
+  completedPoints: number;
+  remainingPoints: number;
+  recoveryTasks: RecoveryTask[];
+}
+
 export interface Mission {
   id: string;
   title: string;

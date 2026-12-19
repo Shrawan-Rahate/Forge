@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { EvaluatedMilestone, Mission, Milestone, MilestoneState } from '../types/api';
 import { getMilestoneProgress, getMissionProgress } from '../services/progress.service';
+import { getMissionState } from '../services/mission.service';
 import { getProgressForMilestone, type MilestoneProgressState } from '../services/milestoneProgressState';
 import ArtifactTrack from './ArtifactTrack';
 import ProgressBar from './ProgressBar';
@@ -36,6 +37,17 @@ export default function MissionCard({ mission }: Props) {
   const [missionProgress, setMissionProgress] = useState<number | null>(null);
   const [currentMilestoneProgress, setCurrentMilestoneProgress] = useState<MilestoneProgressState | null>(null);
   const [milestoneProgressRefresh, setMilestoneProgressRefresh] = useState(0);
+  const [missionRefresh, setMissionRefresh] = useState(0);
+
+  useEffect(() => { setMilestones(mission.milestones); }, [mission.milestones]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMissionState(mission.id).then((state) => {
+      if (!cancelled) { setMilestones(state.milestones); setMissionRefresh((n) => n + 1); }
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [mission.id]);
 
   const currentMilestone = findCurrentMilestone(milestones);
 
@@ -55,7 +67,7 @@ export default function MissionCard({ mission }: Props) {
       setMissionProgress(0);
     }
 
-  }, [mission.id]);
+  }, [mission.id, missionRefresh]);
 
   useEffect(() => {
     refreshProgress();
@@ -162,11 +174,19 @@ export default function MissionCard({ mission }: Props) {
         <div className="bg-forge-void-900/60 px-6 py-6">
           <CurrentMilestone
             milestone={currentMilestone}
+            missionId={mission.id}
             userProgressPercent={currentMilestoneProgressPercent}
             onProgressRefresh={(evaluated) => {
               refreshMissionState(evaluated);
               setMilestoneProgressRefresh((version) => version + 1);
               void refreshProgress();
+            }}
+            onReclaimStart={() => { void getMissionState(mission.id).then((state) => setMilestones(state.milestones)); }}
+            onReclaimSuccess={(evaluated) => {
+              setMilestones(evaluated);
+              setMilestoneProgressRefresh((version) => version + 1);
+              void refreshProgress();
+              setMissionRefresh((n) => n + 1);
             }}
           />
         </div>
