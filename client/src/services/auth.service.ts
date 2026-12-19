@@ -12,8 +12,24 @@ interface LoginData {
   token: string;
 }
 
+interface RegisterPayload {
+  name?: string;
+  email: string;
+  password: string;
+}
+
 export async function login(payload: LoginPayload): Promise<User> {
   const res = await apiFetch<ApiSuccess<LoginData>>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    auth: false,
+  });
+  setToken(res.data.token);
+  return res.data.user;
+}
+
+export async function register(payload: RegisterPayload): Promise<User> {
+  const res = await apiFetch<ApiSuccess<LoginData>>('/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
     auth: false,

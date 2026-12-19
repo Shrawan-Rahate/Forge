@@ -1,18 +1,23 @@
 import { useState } from 'react';
+import { useRef } from 'react';
 import { login } from '../services/auth.service';
 
 interface Props {
   onLoginSuccess: () => void;
+  onRegisterClick: () => void;
 }
 
-export default function LoginPage({ onLoginSuccess }: Props) {
+export default function LoginPage({ onLoginSuccess, onRegisterClick }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submitLock = useRef(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitLock.current) return;
+    submitLock.current = true;
     setError(null);
     setLoading(true);
     try {
@@ -21,6 +26,7 @@ export default function LoginPage({ onLoginSuccess }: Props) {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
+      submitLock.current = false;
       setLoading(false);
     }
   }
@@ -91,6 +97,10 @@ export default function LoginPage({ onLoginSuccess }: Props) {
           >
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
+          <p className="mt-5 text-center text-sm text-slate-400">
+            New to Forge?{' '}
+            <button type="button" onClick={onRegisterClick} className="font-semibold text-amber-500 hover:text-amber-400">Create an account</button>
+          </p>
         </form>
       </div>
     </div>
