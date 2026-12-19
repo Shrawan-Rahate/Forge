@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { validateCreateTaskInput, validateUpdateTaskInput } from '../validations/task.validation.js';
 import * as taskService from '../services/task.service.js';
-import { MilestoneNotFoundError, TaskNotFoundError } from '../services/task.service.js';
+import { ImmutableMilestoneTaskError, MilestoneNotFoundError, TaskNotFoundError } from '../services/task.service.js';
 import { CreateTaskInput, UpdateTaskInput } from '../types/task.types.js';
 
 /**
@@ -40,6 +40,10 @@ export const createTask = async (req: Request, res: Response): Promise<void> => 
       },
     });
   } catch (error: unknown) {
+    if (error instanceof ImmutableMilestoneTaskError) {
+      res.status(409).json({ status: 'fail', message: error.message });
+      return;
+    }
     if (error instanceof MilestoneNotFoundError) {
       res.status(404).json({
         status: 'fail',
@@ -134,6 +138,10 @@ export const updateTask = async (req: Request, res: Response): Promise<void> => 
       },
     });
   } catch (error: unknown) {
+    if (error instanceof ImmutableMilestoneTaskError) {
+      res.status(409).json({ status: 'fail', message: error.message });
+      return;
+    }
     if (error instanceof TaskNotFoundError) {
       res.status(404).json({
         status: 'fail',
@@ -174,6 +182,10 @@ export const deleteTask = async (req: Request, res: Response): Promise<void> => 
       message: 'Task successfully deleted.',
     });
   } catch (error: unknown) {
+    if (error instanceof ImmutableMilestoneTaskError) {
+      res.status(409).json({ status: 'fail', message: error.message });
+      return;
+    }
     if (error instanceof TaskNotFoundError) {
       res.status(404).json({
         status: 'fail',
@@ -217,6 +229,10 @@ export const completeTask = async (req: Request, res: Response): Promise<void> =
       },
     });
   } catch (error: unknown) {
+    if (error instanceof ImmutableMilestoneTaskError) {
+      res.status(409).json({ status: 'fail', message: error.message });
+      return;
+    }
     if (error instanceof TaskNotFoundError) {
       res.status(404).json({
         status: 'fail',
@@ -259,6 +275,10 @@ export const uncompleteTask = async (req: Request, res: Response): Promise<void>
       },
     });
   } catch (error: unknown) {
+    if (error instanceof ImmutableMilestoneTaskError) {
+      res.status(409).json({ status: 'fail', message: error.message });
+      return;
+    }
     if (error instanceof TaskNotFoundError) {
       res.status(404).json({
         status: 'fail',

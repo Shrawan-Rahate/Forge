@@ -7,6 +7,24 @@ export interface CreateTaskInput {
   points: number;
 }
 
+export interface UpdateTaskInput {
+  title?: string;
+  description?: string | null;
+  points?: number;
+}
+
+export async function updateTask(taskId: string, input: UpdateTaskInput): Promise<Task> {
+  const res = await apiFetch<ApiSuccess<{ task: Task }>>(`/tasks/${taskId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+  return res.data.task;
+}
+
+export async function deleteTask(taskId: string): Promise<void> {
+  await apiFetch<ApiSuccess<unknown>>(`/tasks/${taskId}`, { method: 'DELETE' });
+}
+
 export async function createTask(milestoneId: string, input: CreateTaskInput): Promise<Task> {
   const res = await apiFetch<ApiSuccess<{ task: Task }>>(
     `/milestones/${milestoneId}/tasks`,

@@ -111,6 +111,7 @@ export default function CurrentMilestone({ milestone, missionId, userProgressPer
         <div className="mt-5 pt-5 border-t border-forge-void-700/60">
           <TaskList
             milestoneId={milestone.id}
+            missionId={missionId}
             onProgressRefresh={onProgressRefresh}
           />
         </div>

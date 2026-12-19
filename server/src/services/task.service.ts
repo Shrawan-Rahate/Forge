@@ -1,3 +1,4 @@
+import { MilestoneState, Prisma } from '@prisma/client';
 import prisma from '../config/prisma.js';
 import { CreateTaskInput, UpdateTaskInput } from '../types/task.types.js';
 import { evaluateMissionState } from './mission.service.js';
@@ -16,35 +17,48 @@ export class TaskNotFoundError extends Error {
   }
 }
 
+export class ImmutableMilestoneTaskError extends Error {
+  constructor(state: MilestoneState) {
+    super(`Tasks cannot be changed while the milestone is '${state}'.`);
+    this.name = 'ImmutableMilestoneTaskError';
+  }
+}
+
+const IMMUTABLE_MILESTONE_STATES = new Set<MilestoneState>([
+  MilestoneState.COMPLETED,
+  MilestoneState.RECLAIMED,
+]);
+
+const taskMutationTransactionOptions = {
+  isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+};
+
 /**
  * Creates a new task under a milestone belonging to the authenticated user's mission
  */
 export const createTask = async (userId: string, milestoneId: string, input: CreateTaskInput) => {
-  // 1. Verify milestone ownership through the relation chain (Milestone -> Mission -> User)
-  const milestone = await prisma.milestone.findFirst({
-    where: {
-      id: milestoneId,
-      mission: {
-        userId,
+  return prisma.$transaction(async (tx) => {
+    const milestone = await tx.milestone.findFirst({
+      where: { id: milestoneId, mission: { userId } },
+      select: { id: true, state: true },
+    });
+
+    if (!milestone) {
+      throw new MilestoneNotFoundError(`Milestone with ID '${milestoneId}' was not found.`);
+    }
+    if (IMMUTABLE_MILESTONE_STATES.has(milestone.state)) {
+      throw new ImmutableMilestoneTaskError(milestone.state);
+    }
+
+    return tx.task.create({
+      data: {
+        milestoneId,
+        title: input.title.trim(),
+        description: input.description !== undefined && input.description !== null ? input.description.trim() : null,
+        points: input.points !== undefined ? input.points : 1,
       },
-    },
-  });
-
-  if (!milestone) {
-    throw new MilestoneNotFoundError(`Milestone with ID '${milestoneId}' was not found.`);
-  }
-
-  // 2. Create the task
-  const task = await prisma.task.create({
-    data: {
-      milestoneId,
-      title: input.title.trim(),
-      description: input.description !== undefined && input.description !== null ? input.description.trim() : null,
-      points: input.points !== undefined ? input.points : 1,
-    },
-  });
-
-  return task;
+    });
+  }, taskMutationTransactionOptions);
 };
 
 /**
@@ -82,67 +96,52 @@ export const getTasksByMilestone = async (userId: string, milestoneId: string) =
  * Updates a task belonging to the authenticated user's mission
  */
 export const updateTask = async (userId: string, taskId: string, input: UpdateTaskInput) => {
-  // 1. Verify task ownership through the relation chain (Task -> Milestone -> Mission -> User)
-  const existingTask = await prisma.task.findFirst({
-    where: {
-      id: taskId,
-      milestone: {
-        mission: {
-          userId,
-        },
+  return prisma.$transaction(async (tx) => {
+    const existingTask = await tx.task.findFirst({
+      where: { id: taskId, milestone: { mission: { userId } } },
+      include: { milestone: { select: { state: true } } },
+    });
+
+    if (!existingTask) {
+      throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
+    }
+    if (IMMUTABLE_MILESTONE_STATES.has(existingTask.milestone.state)) {
+      throw new ImmutableMilestoneTaskError(existingTask.milestone.state);
+    }
+
+    return tx.task.update({
+      where: { id: taskId },
+      data: {
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description !== null ? input.description.trim() : null }
+          : {}),
+        ...(input.points !== undefined ? { points: input.points } : {}),
       },
-    },
-  });
-
-  if (!existingTask) {
-    throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
-  }
-
-  // 2. Update task fields (milestoneId cannot be modified)
-  const updatedTask = await prisma.task.update({
-    where: {
-      id: taskId,
-    },
-    data: {
-      ...(input.title !== undefined ? { title: input.title.trim() } : {}),
-      ...(input.description !== undefined
-        ? { description: input.description !== null ? input.description.trim() : null }
-        : {}),
-      ...(input.points !== undefined ? { points: input.points } : {}),
-    },
-  });
-
-  return updatedTask;
+    });
+  }, taskMutationTransactionOptions);
 };
 
 /**
  * Deletes a task belonging to the authenticated user's mission
  */
 export const deleteTask = async (userId: string, taskId: string) => {
-  // 1. Verify task ownership
-  const existingTask = await prisma.task.findFirst({
-    where: {
-      id: taskId,
-      milestone: {
-        mission: {
-          userId,
-        },
-      },
-    },
-  });
+  return prisma.$transaction(async (tx) => {
+    const existingTask = await tx.task.findFirst({
+      where: { id: taskId, milestone: { mission: { userId } } },
+      include: { milestone: { select: { state: true } } },
+    });
 
-  if (!existingTask) {
-    throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
-  }
+    if (!existingTask) {
+      throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
+    }
+    if (IMMUTABLE_MILESTONE_STATES.has(existingTask.milestone.state)) {
+      throw new ImmutableMilestoneTaskError(existingTask.milestone.state);
+    }
 
-  // 2. Delete task
-  await prisma.task.delete({
-    where: {
-      id: taskId,
-    },
-  });
-
-  return { id: taskId };
+    await tx.task.delete({ where: { id: taskId } });
+    return { id: taskId };
+  }, taskMutationTransactionOptions);
 };
 
 /**
@@ -150,24 +149,20 @@ export const deleteTask = async (userId: string, taskId: string) => {
  */
 export const completeTask = async (userId: string, taskId: string, isCompleted: boolean = true) => {
   return prisma.$transaction(async (tx) => {
-    // 1. Verify task ownership
     const existingTask = await tx.task.findFirst({
-      where: {
-        id: taskId,
-        milestone: {
-          mission: {
-            userId,
-          },
-        },
-      },
-      include: { milestone: { select: { missionId: true } } },
+      where: { id: taskId, milestone: { mission: { userId } } },
+      include: { milestone: { select: { missionId: true, state: true } } },
     });
 
     if (!existingTask) {
       throw new TaskNotFoundError(`Task with ID '${taskId}' was not found.`);
     }
 
-    // 2. Idempotent check: If task is already in the requested completion state, return without altering completedAt
+    const idempotentCompletion = isCompleted && existingTask.isCompleted;
+    if (IMMUTABLE_MILESTONE_STATES.has(existingTask.milestone.state) && !idempotentCompletion) {
+      throw new ImmutableMilestoneTaskError(existingTask.milestone.state);
+    }
+
     const updatedTask = existingTask.isCompleted === isCompleted
       ? existingTask
       : await tx.task.update({
@@ -178,13 +173,12 @@ export const completeTask = async (userId: string, taskId: string, isCompleted: 
           },
         });
 
-    // Evaluate and persist milestone transitions in the same transaction as completion.
-    const missionState = isCompleted
+    const missionState = isCompleted && !IMMUTABLE_MILESTONE_STATES.has(existingTask.milestone.state)
       ? await evaluateMissionState(userId, existingTask.milestone.missionId, tx)
       : null;
 
     return { task: updatedTask, missionState };
-  });
+  }, taskMutationTransactionOptions);
 };
 
 /**
