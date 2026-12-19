@@ -4,6 +4,7 @@ import { getMissions } from '../services/mission.service';
 import { removeToken } from '../services/api';
 import MissionCard from '../components/MissionCard';
 import type { User, Mission } from '../types/api';
+import CreateMissionForm from '../components/CreateMissionForm';
 
 interface Props {
   onLogout: () => void;
@@ -40,6 +41,7 @@ export default function DashboardPage({ onLogout }: Props) {
   const [missions, setMissions] = useState<Mission[]>([]);
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -59,6 +61,15 @@ export default function DashboardPage({ onLogout }: Props) {
   function handleLogout() {
     removeToken();
     onLogout();
+  }
+
+  async function handleMissionCreated(mission: Mission) {
+    setShowCreateForm(false);
+    try {
+      setMissions(await getMissions());
+    } catch {
+      setMissions((current) => [mission, ...current]);
+    }
   }
 
   return (
@@ -129,6 +140,10 @@ export default function DashboardPage({ onLogout }: Props) {
         {/* Ready */}
         {loadState === 'ready' && (
           <>
+            {!showCreateForm && <div className="mb-6 flex justify-end">
+              <button onClick={() => setShowCreateForm(true)} className="rounded-lg bg-forge-ember px-4 py-2.5 text-sm font-bold text-forge-void-950 shadow-[0_0_12px_rgba(245,158,11,0.25)] hover:bg-forge-ember-flare">+ Create Mission</button>
+            </div>}
+            {showCreateForm && <CreateMissionForm onCancel={() => setShowCreateForm(false)} onCreated={handleMissionCreated} />}
             {/* Welcome Banner */}
             <div className="mb-8">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-forge-void-100">
@@ -154,6 +169,7 @@ export default function DashboardPage({ onLogout }: Props) {
                 </div>
                 <p className="text-base font-bold text-forge-void-300">No missions found</p>
                 <p className="mt-1 text-xs text-forge-void-500">Create a mission to start tracking your goals.</p>
+                {!showCreateForm && <button onClick={() => setShowCreateForm(true)} className="mt-5 rounded-lg bg-forge-ember px-4 py-2.5 text-sm font-bold text-forge-void-950 hover:bg-forge-ember-flare">Create Mission</button>}
               </div>
             ) : (
               <div className="flex flex-col gap-8">
